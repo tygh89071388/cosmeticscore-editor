@@ -8,7 +8,7 @@
 		author: "LoneDev",
 		description: "Utility to easily edit and preview CosmeticsCore cosmetics.",
 		icon: icon,
-		version: "1.1.0",
+		version: "1.1.1",
 		variant: "both",
         min_version: "4.6.4",
 		onload: onload,
@@ -325,6 +325,39 @@
             }
             let prevSelectedMode;
 
+            function getDisplayPreview() {
+                return (typeof display_preview !== 'undefined' && display_preview)
+                    || (typeof Preview !== 'undefined' && Preview.all && Preview.all.find(preview => preview.id === 'display'));
+            }
+
+            function getDisplayBase() {
+                return (DisplayMode && DisplayMode.display_base)
+                    || (typeof display_base !== 'undefined' && display_base);
+            }
+
+            function getDisplaySlot() {
+                return (DisplayMode && DisplayMode.display_slot)
+                    || (typeof display_slot !== 'undefined' && display_slot)
+                    || 'thirdperson_righthand';
+            }
+
+            function setDisplaySlot(slot) {
+                if(DisplayMode) {
+                    DisplayMode.display_slot = slot;
+                }
+                if(typeof display_slot !== 'undefined') {
+                    display_slot = slot;
+                }
+            }
+
+            function setGroundAnimation(value) {
+                if(typeof Canvas !== 'undefined' && 'ground_animation' in Canvas) {
+                    Canvas.ground_animation = value;
+                } else if(typeof ground_animation !== 'undefined') {
+                    ground_animation = value;
+                }
+            }
+
             // Inject behaviour
             const orig_updateDisplayBase = DisplayMode.updateDisplayBase
             DisplayMode.updateDisplayBase = function(slot) {
@@ -340,12 +373,12 @@
             // Inject behaviour
             const orig_DisplayMode_load = DisplayMode.load
             DisplayMode.load = function (slot) {
-                orig_DisplayMode_load();
-                switch (slot) {
-                    case 'body_cosmetic':
-                        DisplayMode.loadbody_cosmetic()
-                        break;
+                if(slot === 'body_cosmetic') {
+                    DisplayMode.loadbody_cosmetic()
+                    return;
                 }
+
+                orig_DisplayMode_load.call(DisplayMode, slot);
             }
 
             DisplayMode.loadbody_cosmetic = function() {		//Loader
@@ -355,7 +388,7 @@
                 window.displayReferenceObjects.bar(['player'])
 
                 // Set camera rotation and position
-                display_preview.loadAnglePreset(display_angle_preset)
+                getDisplayPreview().loadAnglePreset(display_angle_preset)
             }
 
             removeTool("body_cosmetic")
@@ -472,18 +505,19 @@
             }
 
             function loadDispbody_cosmetic(key) {	//Loads The Menu and slider values, common for all Radio Buttons
-                display_slot = key
+                setDisplaySlot(key)
 
-                display_preview.controls.enabled = true;
-                ground_animation = false;
+                const preview = getDisplayPreview();
+                preview.controls.enabled = true;
+                setGroundAnimation(false);
                 $('#display_crosshair').detach()
-                if (display_preview.orbit_gizmo) display_preview.orbit_gizmo.unhide();
-                display_preview.camPers.setFocalLength(45)
+                if (preview.orbit_gizmo) preview.orbit_gizmo.unhide();
+                preview.camPers.setFocalLength(45)
 
                 if (Project.display_settings[key] == undefined) {
-                    Project.display_settings[key] = new DisplaySlot()
+                    Project.display_settings[key] = new DisplaySlot(key)
                 }
-                display_preview.force_locked_angle = false;
+                preview.force_locked_angle = false;
                 DisplayMode.vue._data.slot = Project.display_settings[key]
                 DisplayMode.slot = Project.display_settings[key]
                 updateDisplayBasebody_cosmetic();
@@ -493,19 +527,21 @@
             }
 
             const updateDisplayBasebody_cosmetic = function() {
-                slot = getHeadData()
+                let slot = getHeadData()
+                const displayBase = getDisplayBase()
+                const displaySlot = getDisplaySlot()
 
-                display_base.rotation.x = Math.PI / (180 / slot.rotation[0]);
-                display_base.rotation.y = Math.PI / (180 / slot.rotation[1]) * (display_slot.includes('lefthand') ? -1 : 1);
-                display_base.rotation.z = Math.PI / (180 / slot.rotation[2]) * (display_slot.includes('lefthand') ? -1 : 1);
+                displayBase.rotation.x = Math.PI / (180 / slot.rotation[0]);
+                displayBase.rotation.y = Math.PI / (180 / slot.rotation[1]) * (displaySlot.includes('lefthand') ? -1 : 1);
+                displayBase.rotation.z = Math.PI / (180 / slot.rotation[2]) * (displaySlot.includes('lefthand') ? -1 : 1);
 
-                display_base.position.x = slot.translation[0] * (display_slot.includes('lefthand') ? -1 : 1);
-                display_base.position.y = slot.translation[1];
-                display_base.position.z = slot.translation[2];
+                displayBase.position.x = slot.translation[0] * (displaySlot.includes('lefthand') ? -1 : 1);
+                displayBase.position.y = slot.translation[1];
+                displayBase.position.z = slot.translation[2];
 
-                display_base.scale.x = (slot.scale[0]||0.001) * (slot.mirror[0] ? -1 : 1);
-                display_base.scale.y = (slot.scale[1]||0.001) * (slot.mirror[1] ? -1 : 1);
-                display_base.scale.z = (slot.scale[2]||0.001) * (slot.mirror[2] ? -1 : 1);
+                displayBase.scale.x = (slot.scale[0]||0.001) * (slot.mirror[0] ? -1 : 1);
+                displayBase.scale.y = (slot.scale[1]||0.001) * (slot.mirror[1] ? -1 : 1);
+                displayBase.scale.z = (slot.scale[2]||0.001) * (slot.mirror[2] ? -1 : 1);
 
                 //Transformer.center()
                 let offset = 0;
@@ -519,7 +555,7 @@
                     offset = 35;
                 }
 
-                display_base.position.y = slot.translation[1] + offset;
+                displayBase.position.y = slot.translation[1] + offset;
 
                 // Temporary hack to keep the gizmo in the center of the back
                 fixGizmoPreviewCosmetic()
